@@ -2,8 +2,6 @@ package org.example;
 
 import java.io.File;
 import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.*;
 
@@ -155,12 +153,12 @@ public class Frequency {
 		for (int i = 1; i < 50; i++) {                      // За всяко число i:
 			if (digitFrequency.get(i) == null) {            // Числото не е било изтегляно:
 				digitFrequency.put(i, 0);
-			} else
-				//  число: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ...  = i + 1
-				//  freq: 0, 6, 2, 2, 2, 2, 2, 5, 2, 6 ...   = i
-				//  Метода е add() без idx - добавя в края на списъка:
-				//  На idx = 0 в matches постави срещанията на числото 1 и т. н
-				matches.add(digitFrequency.get(i));
+			}
+			//  число: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ...  = i + 1
+			//  freq: 0, 6, 2, 2, 2, 2, 2, 5, 2, 6 ...   = i
+			//  Метода е add() без idx - добавя в края на списъка:
+			//  На idx = 0 в matches постави срещанията на числото 1 и т. н
+			matches.add(digitFrequency.get(i));
 		}
 		return matches;
 	}
@@ -270,11 +268,7 @@ public class Frequency {
 	 *
 	 * <li>Методът зарежда съдържанието от файла `bgTotoFromSite.txt`, парсва датите от всяко теглене,
 	 * и връща само тези редове (тегления), чийто ден съвпада с подадения аргумент `dayOfWeek`.
-	 * <p>Метода изцяло разчита, че дните на тиражите в файла ще се редуват в последователността:
-	 * ЧЕТВЪРТЪК - НЕДЕЛЯ - ЧЕТВЪРТЪК или НЕДЕЛЯ - ЧЕТВЪРТЪК - НЕДЕЛЯ.</li></p>
-	 *
-	 * <li>Проверява първата дата от архива, за да определи дали да започне итерацията от индекс `0` или `1`,
-	 * в зависимост от това дали първата дата попада в желания ден.</li>
+	 * <p>Денят се определя от датата на всеки ред, затова пропуснат тираж не измества останалите.</li></p>
 	 *
 	 * <b>Пример:</b>
 	 * <pre>
@@ -290,11 +284,6 @@ public class Frequency {
 
 		String path = "/Users/blagojnikolov/Desktop/@tmp/bgTotoFromSite.txt";
 		List<String> data = ParseURL.readFromFile(new File(path));
-		String firstDateInArch = data.getFirst().split(" {3}")[1].trim();
-
-		DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMM yyyy");
-		LocalDate firstDrawDate = LocalDate.parse(firstDateInArch, formatter);
-
 		List<int[]> draws = new ArrayList<>();
 		if (printDay) {
 			String dayNameInBulgarian = thisDay.getDisplayName(TextStyle.FULL, new Locale("bg"));
@@ -305,18 +294,14 @@ public class Frequency {
 					(dayNameInBulgarian.toUpperCase() + " - " + dayDrawCnt.get(dayNameInGB) + " тиража" + ": ");
 		}
 
-		if (firstDrawDate.getDayOfWeek() == thisDay) {
-			for (int i = 0; i < data.size(); i++) {
-				String tmpDraw = Manipulate.extractData(data.get(i), "   ");
-				int[] res = Manipulate.strToListOfInt(tmpDraw).stream().mapToInt(Integer::intValue).toArray();
-				draws.add(res);
-			}
-		} else {
-			for (int i = 1; i < data.size(); i += 1) {
-				String tmpDraw = Manipulate.extractData(data.get(i), "   ");
-				int[] res = Manipulate.strToListOfInt(tmpDraw).stream().mapToInt(Integer::intValue).toArray();
-				draws.add(res);
-			}
+		// Денят се определя от датата на всеки ред, а не от поредността му във файла:
+		for (String line : data) {
+			String date = line.split(" {3}")[1].trim();
+			if (!thisDay.name().equalsIgnoreCase(Date.dayOfWeekName(date))) continue;
+
+			String tmpDraw = Manipulate.extractData(line, "   ");
+			int[] res = Manipulate.strToListOfInt(tmpDraw).stream().mapToInt(Integer::intValue).toArray();
+			draws.add(res);
 		}
 		return draws;
 	}

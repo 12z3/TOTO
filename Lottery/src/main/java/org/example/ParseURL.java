@@ -199,7 +199,7 @@ public class ParseURL {
 		String prevDraw = prevDrawIdx + "-" + prevDrawNums;
 
 		try {
-			Document page = fetchBgTotoArchiveByYear(2026);
+			Document page = fetchBgTotoArchiveByYear(LocalDate.now().getYear());
 //			Document page = Jsoup.connect("https://bgtoto.com/6ot49_arhiv.php").get();
 			Elements table = page.select("table");
 			Elements cols = table.get(table.size() - 3).select("tr");
@@ -547,7 +547,7 @@ public class ParseURL {
 	 * @return Списък от форматирани редове (номер-дата-резултати) за всяко теглене
 	 */
 	static protected List<String> parseToto49URL() {
-		String URL = "https://www.toto49.com/arhiv/toto_49/2026";
+		String URL = "https://www.toto49.com/arhiv/toto_49/" + LocalDate.now().getYear();
 		List<String> res = new ArrayList<>();
 		String prevDraw = readDB("/Users/blagojnikolov/Desktop/@tmp/fromSite.txt").getLast();
 		try {
@@ -558,6 +558,7 @@ public class ParseURL {
 			if (rows.isEmpty()) {
 				System.out.println("↪︎404 - getRawDataFormSite(): " +
 						"Няма данни в сайта...");
+				res.add(prevDraw);
 				return res;
 			} else {
 				// Пропуска първия ред (заглавния)
@@ -591,6 +592,8 @@ public class ParseURL {
 			//rawData.add("❌ Грешка: Неуспешно свързване със сайта!");
 			res.add(prevDraw);
 		}
+		// В началото на годината архивът още няма тиражи:
+		if (res.isEmpty()) res.add(prevDraw);
 		return res;
 	}
 

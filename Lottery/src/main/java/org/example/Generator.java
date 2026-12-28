@@ -275,15 +275,21 @@ public class Generator {
      * @see Date#findNextDrawDay()
      */
     static List<Integer> ofFrequencyDigits() {
-        final int frequency = 4;
+        final int minDigits = 7;     // Нужни са поне 7 числа, за да има три различни комбинации
+        int frequency = 4;
         List<Integer> digits = new ArrayList<>();
         String today = Date.findNextDrawDay();
         Map<Integer, List<Integer>> frequencyDigits = Frequency.ofMatching(today, false);
         List<Integer> data = new ArrayList<>();
 
-        for (Map.Entry<Integer, List<Integer>> el : frequencyDigits.entrySet()) {
-            if (el.getKey() > frequency) data.addAll(el.getValue());
-        }
+        // Ако числата с повече от 4 срещания не достигат, прагът се намалява с единица:
+        do {
+            data.clear();
+            for (Map.Entry<Integer, List<Integer>> el : frequencyDigits.entrySet()) {
+                if (el.getKey() > frequency) data.addAll(el.getValue());
+            }
+            frequency--;
+        } while (data.size() < minDigits && frequency >= -1);
         Collections.shuffle(data);
         for (int i = 0; i < 6; i++) {
             int el = data.get(i);

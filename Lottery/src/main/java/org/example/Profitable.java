@@ -7,6 +7,8 @@ import org.jsoup.select.Elements;
 
 import javax.swing.*;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.*;
 
 public class Profitable {
@@ -447,7 +449,17 @@ public class Profitable {
 			Collections.sort(profitInfo);
 				return profitInformation().getFirst();
 		} catch (Exception e) {
-			return "CAPTCHA or WiFi ERROR.\n";
+			// Main спира само при липса на връзка, а не при CAPTCHA:
+			return isSiteReachable() ? "CAPTCHA or WiFi ERROR.\n" : "WiFi ERROR.";
+		}
+	}
+
+	private static boolean isSiteReachable() {
+		try (Socket socket = new Socket()) {
+			socket.connect(new InetSocketAddress("info.toto.bg", 443), 5_000);
+			return true;
+		} catch (IOException e) {
+			return false;
 		}
 	}
 }
