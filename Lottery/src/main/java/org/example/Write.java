@@ -141,11 +141,11 @@ public class Write {
         thisDraw = Manipulate.extractData(line, "-");
 
         try {
-            if (urls[0] || urls[2]) {
-                Write.write(modifiedData, bgTotoFromSitePath, true);
-                Write.write(modifiedData, officialTotoArchivePath, true);
-            }
-            if (urls[1]) Write.write(modifiedData, forSite49ArchivePath, true);
+            // Най-новият тираж винаги отива в главния архив, независимо от кой сайт е дошъл.
+            // Write.write() не дублира вече съществуващ ред.
+            Write.write(modifiedData, bgTotoFromSitePath, true);
+            Write.write(modifiedData, officialTotoArchivePath, true);
+            if (urls[1] || urls[2]) Write.write(modifiedData, forSite49ArchivePath, true);
             //Write.write(modifiedData, officialTotoPath, false);
 
             // Записва във officialToto.txt:

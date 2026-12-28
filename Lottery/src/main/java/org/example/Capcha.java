@@ -44,7 +44,7 @@ public class Capcha {
 					.get();
 
 			if (isCaptchaPage(page)) {
-				System.err.println("✗ Грешка: Върната е CAPTCHA страница (title=" + page.title() + "). Пробвам toto.bg ...");
+				// info.toto.bg е блокиран, минаваме тихо на toto.bg
 				return parseFromTotoBgOrPrev(prevDraw, ua);
 			}
 
@@ -102,7 +102,7 @@ public class Capcha {
 						.get();
 
 				if (isCaptchaPage(page)) {
-					System.err.println("✗ Грешка: CAPTCHA и в " + url + " (title=" + page.title() + ")");
+					// блокирано, продължаваме тихо със следващия адрес
 					continue;
 				}
 

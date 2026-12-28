@@ -169,7 +169,7 @@ public class Generator {
         String bgTotoFilePath = "/Users/blagojnikolov/Desktop/@tmp/bgTotoFromSite.txt";
         Scanner scanner = new Scanner(System.in);
 
-        System.out.print("Да генерирам ли предложения за залози?: ");
+        System.out.print("\nДа генерирам ли предложения за залози?: ");
         String ans = scanner.nextLine();
         //Трябва да върне или Y или N:
         ans = Generator.validateAns(ans, scanner, "Y", "N");

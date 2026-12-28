@@ -54,9 +54,18 @@ import java.util.*;
  */
 public class Checks {
 	public static void main(String[] args) {
-		forNewDraw(Manipulate.getThreeOfficialDB());
+//		forNewDraw(Manipulate.getThreeOfficialDB());
+//		String str1 = "17-05 Mar 2026-5, 15, 17, 36, 37, 49";
+//		String str2 = "18-06 Mar 2026-5, 1, 17, 3, 37, 4";
+//		String str3 = "16-04 Mar 2026-5, 1, 17, 3, 7, 49";
+//		List<String> list = new ArrayList<>();
+//		list.add(str1);
+//		list.add(str2);
+//		list.add(str3);
+//		getIdxDigits_MapFromLastDateOfOfficialDraws(list);
+//		yourSupposes(Manipulate.getThreeOfficialDB());
+		getIdxDigits_MapFromLastDateOfOfficialDraws(Manipulate.getThreeOfficialDB());
 	}
-
 
 
 	/*
@@ -271,12 +280,13 @@ public class Checks {
 		String toto49URL = "https://www.toto49.com/arhiv/toto_49/2025";
 		String officialTotoURL = "https://toto.bg/index.php?lang=1&pid=playerhistory";
 		try {
-			boolean isNewFromBgToto =
-					Checks.checkTotoData(bgTotoURL, bgTotoArchivePath, siteData.get(0).trim());
-			boolean isNewFromToto49 =
-					Checks.checkTotoData(toto49URL, archivePathFor49, siteData.get(1).trim());
+			// Редът в siteData идва от Manipulate.getThreeOfficialDB(): 0 = toto.bg, 1 = bgtoto.com, 2 = toto49.com
 			boolean isNewFromOfficialToto =
-					Checks.checkTotoData(officialTotoURL, bgTotoArchivePath, siteData.get(2).trim());
+					Checks.checkTotoData(officialTotoURL, archivePathFor49, siteData.get(0).trim());
+			boolean isNewFromBgToto =
+					Checks.checkTotoData(bgTotoURL, bgTotoArchivePath, siteData.get(1).trim());
+			boolean isNewFromToto49 =
+					Checks.checkTotoData(toto49URL, archivePathFor49, siteData.get(2).trim());
 
 			checkRes[0] = isNewFromBgToto;
 			checkRes[1] = isNewFromToto49;
@@ -650,37 +660,37 @@ public class Checks {
 	 * @see Manipulate#parseToInt(String)
 	 * @see Checks#checksByIndexes(List, int)
 	 */
-	static String yourSupposesOld(List<String> siteData) {
-		String error = "Error";
-		String data = "";
-		int maxIdx = Integer.MIN_VALUE, idx;
-
-		for (String line : siteData) {
-			if (!line.equalsIgnoreCase("❌ Грешка: Неуспешно свързване със сайта!")) {
-				data = line;
-				try {
-					idx = Manipulate.parseToInt(data.split("-")[0]).getFirst();
-					if (idx > maxIdx) {
-						maxIdx = idx;
-						data = line;
-					}
-				} catch (Exception e) {
-					System.out.println("↪︎404: yourSupposes():" +
-							"Проблем с парсването на индекса на тиража.");
-				}
-			}
-		}
-		if (data.equalsIgnoreCase("")
-				|| data.equalsIgnoreCase("❌ Грешка: Неуспешно свързване със сайта!")) {
-			System.out.println("↪︎404: yourSupposes(): " +
-					"Невъзможно свързване със сайта.");
-			return error;
-		}
-		List<Integer> webData = Manipulate.parseToInt(data.split("-")[2]);
-		int webIdx = maxIdx;
-		checksByIndexes(webData, webIdx);
-		return "No Error";
-	}
+//	static String yourSupposesOld(List<String> siteData) {
+//		String error = "Error";
+//		String data = "";
+//		int maxIdx = Integer.MIN_VALUE, idx;
+//
+//		for (String line : siteData) {
+//			if (!line.equalsIgnoreCase("❌ Грешка: Неуспешно свързване със сайта!")) {
+//				data = line;
+//				try {
+//					idx = Manipulate.parseToInt(data.split("-")[0]).getFirst();
+//					if (idx > maxIdx) {
+//						maxIdx = idx;
+//						data = line;
+//					}
+//				} catch (Exception e) {
+//					System.out.println("↪︎404: yourSupposes():" +
+//							"Проблем с парсването на индекса на тиража.");
+//				}
+//			}
+//		}
+//		if (data.equalsIgnoreCase("")
+//				|| data.equalsIgnoreCase("❌ Грешка: Неуспешно свързване със сайта!")) {
+//			System.out.println("↪︎404: yourSupposes(): " +
+//					"Невъзможно свързване със сайта.");
+//			return error;
+//		}
+//		List<Integer> webData = Manipulate.parseToInt(data.split("-")[2]);
+//		int webIdx = maxIdx;
+//		checksByIndexes(webData, webIdx);
+//		return "No Error";
+//	}
 
 	static String yourSupposes(List<String> siteData) {
 		int webIdx = -1;
@@ -699,7 +709,7 @@ public class Checks {
 	 * Връща Дата от елемент на даден ред
 	 */
 	static LocalDate getDateOfThisString(String line) {
-		String dateTmp = line.trim().split("-")[1];
+		String dateTmp = line.trim().split(",")[0].split("-")[1];
 		DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 		return LocalDate.parse(dateTmp, formatter);
 	}
@@ -711,15 +721,17 @@ public class Checks {
 	 **/
 	static Map<Integer, List<Integer>> getIdxDigits_MapFromLastDateOfOfficialDraws(List<String> siteData) {
 		int idx = Integer.parseInt(siteData.getFirst().trim().split("-")[0]);
-		LocalDate date = getDateOfThisString(siteData.getFirst());
+//		LocalDate date = getDateOfThisString(siteData.getFirst());
+		LocalDate date = LocalDate.now();
 		List<Integer> digits = List.of();
 		try {
 			for (String line : siteData) {
 				int idxTmp = Integer.parseInt(line.trim().split("-")[0]);
 				LocalDate dateTmp = getDateOfThisString(line);
-				if (dateTmp.isAfter(date)) {
+				if (dateTmp.isEqual(date) || dateTmp.isBefore(date)) {
 					idx = idxTmp;
-					digits = Manipulate.parseToInt(line.replace(", ", " ").split(" ")[2]);
+					String things = line.split("-")[2].replace(", ", " ");
+					digits = Manipulate.parseToInt(things);
 				}
 			}
 			Map<Integer, List<Integer>> idxDrawNumbers = new HashMap<>();

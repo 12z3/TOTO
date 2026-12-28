@@ -5,10 +5,11 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import javax.swing.*;
 import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.util.*;
 
 public class Profitable {
@@ -26,7 +27,11 @@ public class Profitable {
 
 	public static void main(String[] args) throws IOException {
 
-		System.out.println(getLastOfficialProfitInfo());
+		// Работещ път: последният тираж от публичната GitHub емисия (без блокиране).
+		System.out.println(lastOfficialFromFeed());
+
+		// Спряно: пътят през info.toto.bg е блокиран от Radware и залива с шум.
+		// System.out.println(getLastOfficialProfitInfo());
 
 //		printStatisticProfitableInfo(data, 21, 15);
 //
@@ -36,9 +41,9 @@ public class Profitable {
 //			System.out.println(entry.getKey() + ": " + "\n" + entry.getValue());
 //		}
 //
-		System.out.println(totalProfitDraw(allProfitInfo(profitUrl())));
-		plotProfitStd();
-
+		// System.out.println(totalProfitDraw(allProfitInfo(profitUrl())));
+//		plotProfitStd();
+		// System.out.println(profitInformation());
 //		List<Double> std = getStdFromProfitSeries(data);
 //		std.forEach(System.out::println);
 //		Print.profitInfo();
@@ -63,15 +68,22 @@ public class Profitable {
 	 */
 	static List<Element> profitUrl() {
 		List<Element> profitableURL = new ArrayList<>();
-		try {
-			Document doc = Jsoup.connect("https://info.toto.bg/results/6x49").get();
-			// Намиране на <li class="disabled"> и вътрешните <a> тагове
 
-			Elements urlList = doc.select("ul.dropdown-menu-right li a");
-			//profitableURL.add(el.absUrl("href"));
-			profitableURL.addAll(urlList);
-		} catch (IOException e) {
-			System.out.println("Няма достъп до сайта: https://info.toto.bg/results/6x49" + "\n");
+		Document doc = fetch("https://info.toto.bg/results/6x49");
+		if (doc == null) {
+			return profitableURL; // няма достъп или CAPTCHA — връщаме празно
+		}
+
+		// Избираме връзките към тиражите по адрес, а не по клас на менюто.
+		// Класовете се менят при обновяване на сайта, а адресът остава траен.
+		Elements urlList = doc.select("a[href*=\"/results/6x49/\"]");
+
+		// Махаме повторенията, като пазим реда от страницата (най-нов най-отгоре).
+		Set<String> seen = new HashSet<>();
+		for (Element link : urlList) {
+			if (seen.add(link.absUrl("href"))) {
+				profitableURL.add(link);
+			}
 		}
 		return profitableURL;
 	}
@@ -90,7 +102,7 @@ public class Profitable {
 					.get();
 
 			if (isCaptchaPage(doc)) {
-				System.err.println("❌ Върната е CAPTCHA страница (title=" + doc.title() + ")");
+				// блокирано (CAPTCHA) — методът връща празно по-долу
 				return List.of();
 			}
 
@@ -101,6 +113,32 @@ public class Profitable {
 		} catch (IOException e) {
 			System.err.println("❌ Няма достъп до сайта: " + url);
 			return List.of();
+		}
+	}
+
+	// Единен браузър подпис за всички заявки към сайта.
+	private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+			+ "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+	/**
+	 * Сваля страница с браузър подпис и заглавки.
+	 * Връща null при липса на достъп или при върната CAPTCHA страница, вместо да хвърля.
+	 */
+	private static Document fetch(String url) {
+		try {
+			Document doc = Jsoup.connect(url)
+					.userAgent(UA)
+					.referrer("https://www.google.com/")
+					.header("Accept-Language", "bg-BG,bg;q=0.9,en-US;q=0.8,en;q=0.7")
+					.timeout(15_000)
+					.followRedirects(true)
+					.get();
+			if (isCaptchaPage(doc)) {
+				return null; // блокирано — извикващият метод решава тихо какво следва
+			}
+			return doc;
+		} catch (IOException e) {
+			return null; // няма достъп — тихо, без червен шум
 		}
 	}
 
@@ -141,17 +179,18 @@ public class Profitable {
 	 */
 	static Map<String, String> profitableSeries(List<Element> profitableURLList) {
 		Map<String, String> dateDrow = new LinkedHashMap<>();
-		try {
-			for (Element url : profitableURLList) {
-				String thisUrl = url.absUrl("href");
-				Document sampleUrl = Jsoup.connect(thisUrl).get();
-				Elements draw = sampleUrl.select("div.col-sm-6.text-right.nopadding span.ball-white");
-				Elements date = sampleUrl.select("h2.tir_title");
+		for (Element url : profitableURLList) {
+			String thisUrl = url.absUrl("href");
+			Document sampleUrl = fetch(thisUrl);
+			if (sampleUrl == null) {
+				continue; // блокиран или недостъпен тираж — прескачаме, без да чупим останалите
+			}
+			Elements draw = sampleUrl.select("div.col-sm-6.text-right.nopadding span.ball-white");
+			Elements date = sampleUrl.select("h2.tir_title");
+			// Пазим само тиражите, за които има и дата, и числа.
+			if (!date.text().isEmpty() && !draw.text().isEmpty()) {
 				dateDrow.put(date.text(), draw.text());
 			}
-		} catch (IOException e) {
-			System.out.println("❌ Няма достъп до сайта: https://info.toto.bg/results/6x49");
-			System.out.println("❌ Не мога да извлека печелившите числа");
 		}
 		return dateDrow;
 	}
@@ -178,7 +217,7 @@ public class Profitable {
 	 * - Подходящ за по-нататъшна визуализация, експортиране или аналитична обработка.</li>
 	 *
 	 * <li>При грешка:
-	 * - Изхвърля {@code RuntimeException}, ако възникне непредвидена грешка (напр. парсинг, връзка, null елементи).</li>
+	 * - Не хвърля при блокиран или недостъпен тираж — прескача го и връща вече събраните данни.</li>
 	 *
 	 * @param profitableURLList Списък от {@code Element} обекти, които съдържат абсолютни адреси на тиражни страници.
 	 *                          Обикновено тези елементи са генерирани чрез парсване на страницата с архиви на Тото 6 от 49.
@@ -191,26 +230,27 @@ public class Profitable {
 	static Map<String, String> allProfitInfo(List<Element> profitableURLList) {
 		StringBuilder stb;
 		Map<String, String> dateProfitSeriesInfo = new TreeMap<>();
-		try {
-			for (Element url : profitableURLList) {
-				String thisUrl = url.absUrl("href");
-				Document sample = Jsoup.connect(thisUrl).get();
-				Elements table = sample.select("table");
-				Elements date = sample.select("h2.tir_title");
-				Elements cols = table.select("tr");
+		for (Element url : profitableURLList) {
+			String thisUrl = url.absUrl("href");
+			Document sample = fetch(thisUrl);
+			if (sample == null) {
+				continue; // блокиран или недостъпен тираж — прескачаме
+			}
+			Elements table = sample.select("table");
+			Elements date = sample.select("h2.tir_title");
+			Elements cols = table.select("tr");
 
-				stb = new StringBuilder();
-				for (int i = 0; i < cols.size(); i++) {
-					if (i == 0) continue;
-					Elements row = cols.get(i).select("td");
-					String profitSeries = row.text();
-					stb.append(profitSeries).append("\n");
-				}
-				stb.append("\n");
+			stb = new StringBuilder();
+			for (int i = 0; i < cols.size(); i++) {
+				if (i == 0) continue;
+				Elements row = cols.get(i).select("td");
+				String profitSeries = row.text();
+				stb.append(profitSeries).append("\n");
+			}
+			stb.append("\n");
+			if (!date.text().isEmpty()) {
 				dateProfitSeriesInfo.put(date.text(), stb.toString());
 			}
-		} catch (Exception e) {
-			throw new RuntimeException(e);
 		}
 		return dateProfitSeriesInfo;
 	}
@@ -266,20 +306,24 @@ public class Profitable {
 		for (Map.Entry<String, String> el : profitSeries.entrySet()) {
 			// 16 17 20 23 34 40
 			String line = el.getValue().trim();
-			String[] tmpLine = line.trim().split(" ");
+			// Разделяме по всеки не-цифров знак (интервал, запетая и подобни).
+			String[] tmpLine = line.split("\\D+");
 			List<Integer> tmpInt = new ArrayList<>();
 
 			for (String s : tmpLine) {
+				if (s.isEmpty()) {
+					continue; // прескачаме празните части, напр. в началото след запетая
+				}
 				try {
 					tmpInt.add(Integer.parseInt(s));
 				} catch (NumberFormatException e) {
-					System.out.println("404: getStdFromProfitSeries():" +
-							" Не мога да парсна числото: " + s);
+					System.out.println("404: getIntSeries(): Не мога да парсна числото: " + s);
 				}
 			}
-			System.out.println();
+//			System.out.println();
 			intSeries.add(tmpInt);
 		}
+//		System.out.println();
 		return intSeries;
 	}
 
@@ -297,6 +341,7 @@ public class Profitable {
 	static List<Double> getMeanFromProfitSeries(Map<String, String> profitSeries) {
 		List<Double> means = new ArrayList<>();
 		List<List<Integer>> tmpInt = getIntSeries(profitSeries);
+		System.out.println();
 
 		for (List<Integer> series : tmpInt) {
 			double thisMean = Std.mean(series);
@@ -408,58 +453,86 @@ public class Profitable {
 	}
 
 	static List<String> profitInformation() {
-		List<Element> urls = profitUrl();
-
-		if (urls.isEmpty()) {return List.of();}
-
-		Map<String, String> profitSeries = profitableSeries(urls);
-		Map<String, String> allProfitSeries = allProfitInfo(urls);
-		List<Double> std = getStdFromProfitSeries(profitSeries);
-		List<Double> mean = getMeanFromProfitSeries(profitSeries);
-		List<String> list = new ArrayList<>();
-		StringBuilder stb;
-
-		int cnt = 0;
-		for (Map.Entry<String, String> entry : profitSeries.entrySet()) {
-			stb = new StringBuilder();
-			String date = entry.getKey();
-			String draw = entry.getValue();
-
-			String stdStr = String.format("%.2f", std.get(cnt));
-			String meanStr = String.format("%.2f", mean.get(cnt++));
-			stb.append(date)
-					.append(" - ")
-					.append(draw)
-					.append("\n")
-					.append("std: ")
-					.append(stdStr)
-					.append(" ")
-					.append("mean: ")
-					.append(meanStr)
-					.append("\n");
-			stb.append(allProfitSeries.get(date));
-			list.add(stb.toString());
-		}
-		return list;
+		// Историята на всички тиражи е зад Radware, затова връщаме поне
+		// печалбите за последния тираж от емисията, без блокиране и без шум.
+		String feed = lastOfficialFromFeed();
+		return (feed == null) ? List.of() : List.of(feed);
 	}
 
 	protected static String getLastOfficialProfitInfo() {
+		// Печалбите за последния тираж идват от работещата GitHub емисия.
+		// При провал връщаме точния сигнал, който Main очаква, за да прескочи чисто.
+		String feed = lastOfficialFromFeed();
+		return (feed == null) ? "CAPTCHA or WiFi ERROR.\n" : feed;
+	}
+
+	/**
+	 * Чете последния тираж на 6 от 49 от публична GitHub емисия с JSON,
+	 * която сама събира резултатите и се обновява редовно.
+	 * Не е зад защита от ботове, затова Jsoup я тегли безпрепятствено —
+	 * това е обикновено сваляне на текстов файл, не разчита на JavaScript.
+	 */
+	static String lastOfficialFromFeed() {
+		final String feed = "https://raw.githubusercontent.com/gspetrov96-oss/toto-results/main/data/toto_6x49.json";
 		try {
-			List<String> profitInfo = profitInformation();
-			Collections.sort(profitInfo);
-				return profitInformation().getFirst();
-		} catch (Exception e) {
-			// Main спира само при липса на връзка, а не при CAPTCHA:
-			return isSiteReachable() ? "CAPTCHA or WiFi ERROR.\n" : "WiFi ERROR.";
+			// ignoreContentType, защото файлът е чист JSON, а не HTML.
+			String json = Jsoup.connect(feed)
+					.ignoreContentType(true)
+					.timeout(15_000)
+					.execute()
+					.body();
+
+			String title = firstMatch(json, "\"title\"\\s*:\\s*\"([^\"]*)\"");
+			String jackpot = firstMatch(json, "\"jackpot\"\\s*:\\s*\"([^\"]*)\"");
+			String numbersBlock = firstMatch(json, "\"numbers\"\\s*:\\s*\\[([^\\]]*)]");
+
+			List<Integer> nums = new ArrayList<>();
+			StringBuilder drawText = new StringBuilder();
+			if (numbersBlock != null) {
+				Matcher m = Pattern.compile("\\d+").matcher(numbersBlock);
+				while (m.find()) {
+					int v = Integer.parseInt(m.group());
+					nums.add(v);
+					if (drawText.length() > 0) {
+						drawText.append(" ");
+					}
+					drawText.append(v);
+				}
+			}
+			if (nums.isEmpty()) {
+				return null;
+			}
+
+			String stdStr = String.format("%.2f", Std.stdOfRowD(nums));
+			String meanStr = String.format("%.2f", Std.mean(nums));
+
+			StringBuilder out = new StringBuilder();
+			out.append(title == null ? "6 от 49" : title).append(" - ").append(drawText).append("\n");
+			out.append("std: ").append(stdStr).append(" mean: ").append(meanStr).append("\n");
+			if (jackpot != null) {
+				out.append("Джакпот: ").append(jackpot).append("\n");
+			}
+
+			// Печалбите — всеки обект от масива "winnings".
+			Matcher w = Pattern.compile(
+					"\\{[^}]*?\"label\"\\s*:\\s*\"([^\"]*)\"[^}]*?\"count\"\\s*:\\s*\"([^\"]*)\"[^}]*?\"amount\"\\s*:\\s*\"([^\"]*)\"[^}]*?\"total\"\\s*:\\s*\"([^\"]*)\"[^}]*?}"
+			).matcher(json);
+			while (w.find()) {
+				out.append(w.group(1)).append(" — брой: ").append(w.group(2))
+						.append(", по: ").append(w.group(3))
+						.append(", общо: ").append(w.group(4)).append("\n");
+			}
+			return out.toString();
+
+		} catch (IOException e) {
+			return null;
+		} catch (RuntimeException e) {
+			return null;
 		}
 	}
 
-	private static boolean isSiteReachable() {
-		try (Socket socket = new Socket()) {
-			socket.connect(new InetSocketAddress("info.toto.bg", 443), 5_000);
-			return true;
-		} catch (IOException e) {
-			return false;
-		}
+	private static String firstMatch(String text, String regex) {
+		Matcher m = Pattern.compile(regex).matcher(text);
+		return m.find() ? m.group(1) : null;
 	}
 }

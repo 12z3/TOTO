@@ -75,7 +75,7 @@ import java.util.regex.Pattern;
 public class ParseURL {
 
 	public static void main(String[] args) {
-		List<String> l = parseOfficialURL();
+		List<String> l = parseToto49URL();
 		l.forEach(System.out::println);
 	}
 
@@ -316,7 +316,7 @@ public class ParseURL {
 		final String prevDraw = readDB(fromFilePath).getLast();
 
 		final String url = "https://info.toto.bg/results/6x49";
-		final String ua  = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+		final String ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 		try {
 			Document page = Jsoup.connect(url)
@@ -327,7 +327,7 @@ public class ParseURL {
 					.get();
 
 			if (isCaptchaPage(page)) {
-				System.err.println("✗ CAPTCHA от " + url + " (title=" + page.title() + ")");
+				// info.toto.bg е зад Radware, минаваме тихо към резервния източник
 				return List.of(prevDraw);
 			}
 
@@ -335,6 +335,9 @@ public class ParseURL {
 			Elements draws = page.select("span.ball-white");
 
 			if (dates.isEmpty() || draws.size() < 6) {
+				// Новото оформление на info.toto.bg няма div.tiraj и span.ball-white. Четем от текста.
+				String fromText = parseDrawFromText(page.text());
+				if (fromText != null) return List.of(fromText);
 				System.err.println("✗ Липсват очакваните елементи в " + url);
 				return List.of(prevDraw);
 			}
@@ -342,9 +345,9 @@ public class ParseURL {
 			// "Тираж 11 - 12.02.2026"
 			String dateTmp = dates.first().text().trim();
 			String inputDay = dateTmp.split("-")[1].trim();
-			String drawIdx  = dateTmp.split("-")[0].trim().split(" ")[1].trim();
+			String drawIdx = dateTmp.split("-")[0].trim().split(" ")[1].trim();
 
-			DateTimeFormatter inF  = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+			DateTimeFormatter inF = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 			DateTimeFormatter outF = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 			String date = LocalDate.parse(inputDay, inF).format(outF);
 
@@ -359,8 +362,52 @@ public class ParseURL {
 			return List.of(sb.toString());
 
 		} catch (IOException e) {
-			System.err.println("✗ I/O към " + url);
+			// Сайтът отказва (напр. 403), затова четем последния тираж от GitHub емисията.
+			String feed = Profitable.lastOfficialFromFeed();
+			if (feed != null) {
+				Matcher m = Pattern.compile("Тираж (\\d+) - (\\d{2}\\.\\d{2}\\.\\d{4}) - ([\\d ]+)").matcher(feed);
+				if (m.find()) {
+					String date = LocalDate.parse(m.group(2), DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+							.format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH));
+					return List.of(m.group(1) + "-" + date + "-" + m.group(3).trim().replace(" ", ", "));
+				}
+			}
+			System.err.println("✗ I/O към " + url + " → " + e.getClass().getSimpleName() + ": " + e.getMessage() + " | ползвам архива: " + prevDraw);
 			return List.of(prevDraw);
+		}
+	}
+
+	/**
+	 * Разчита последния тираж от чистия текст на страницата, без да зависи от CSS класовете.
+	 * Търси "Тираж 90 - 15.11.2026" и шестте числа след "Печеливши числа".
+	 *
+	 * @param text текстът на страницата ({@code page.text()})
+	 * @return ред във формат {@code 90-15 Nov 2026-10, 11, 17, 30, 36, 37} или {@code null}
+	 */
+	static String parseDrawFromText(String text) {
+		if (text == null) return null;
+		Matcher m = Pattern.compile("Тираж\\s+(\\d+)\\s*[-–—]\\s*(\\d{2}\\.\\d{2}\\.\\d{4})").matcher(text);
+		if (!m.find()) return null;
+		try {
+			String drawIdx = m.group(1);
+			String date = LocalDate.parse(m.group(2), DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+					.format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH));
+
+			int from = text.indexOf("Печеливши числа", m.end());
+			if (from < 0) return null;
+			from += "Печеливши числа".length();
+			String tail = text.substring(from, Math.min(text.length(), from + 200));
+
+			int[] six = findFirstValidSix(tail);
+			StringBuilder sb = new StringBuilder();
+			sb.append(drawIdx).append("-").append(date).append("-");
+			for (int i = 0; i < 6; i++) {
+				if (i > 0) sb.append(", ");
+				sb.append(six[i]);
+			}
+			return sb.toString();
+		} catch (RuntimeException e) {
+			return null;
 		}
 	}
 
@@ -368,14 +415,15 @@ public class ParseURL {
 		String title = page.title();
 		if (title != null && title.toLowerCase(Locale.ROOT).contains("captcha")) return true;
 
+		if (title != null && title.toLowerCase(Locale.ROOT).contains("radware")) return true;
+
 		String html = page.outerHtml();
 		return html.contains("Radware Page Verifying your browser")
+				|| html.contains("perfdrive.com")
 				|| html.contains("Radware Captcha Page")
 				|| html.contains("captcha.perfdrive.com")
 				|| html.contains("cdn.perfdrive.com");
 	}
-
-
 
 
 	private static int[] findFirstValidSix(String text) {
@@ -499,7 +547,6 @@ public class ParseURL {
 	}
 
 
-
 	/**
 	 * Извлича резултати от архива на сайта <a href="https://www.toto49.com/arhiv/toto_49/2025">toto49.com</a>
 	 * за всички тегления на играта 6/49 за дадената година (2025).
@@ -574,9 +621,33 @@ public class ParseURL {
 					// x = 1 02 Jan 2025 3, 16, 23, 36, 41, 49 * *
 					// Пропуска последните 2 колони(*)
 					stb = new StringBuilder();
-					for (int i = 0; i < row.size() - 2; i++) {       // 1
-						String el = row.get(i).text().trim();        // 02Jan2025
-						if (i < row.size() - 3) {                    // 3,16,23,36,41,49
+					for (int i = 0; i < row.size(); i++) {
+						String el = row.get(i).text().trim();
+						if (i == 1) {
+							DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MM yyyy");
+							el = el.replace(".", " ");
+							LocalDate localDate = LocalDate.parse(el, formatter);
+							DateTimeFormatter outputFormatter =
+									DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
+							el = localDate.format(outputFormatter);
+						} else if (i == 2) {
+							StringBuilder stb2 = new StringBuilder();
+							el = el.replace(" ", ", ");
+							String[] els = el.split(", ");
+							for (int k = 0; k < els.length; k++) {
+								char ch = els[k].charAt(0);
+								if (ch == '0') {
+									els[k] = els[k].replace("0", "");
+								}
+								if (k < els.length - 1) {
+									stb2.append(els[k]).append(", ");
+								} else {
+									stb2.append(els[k]);
+								}
+							}
+							el = stb2.toString().trim();
+						}
+						if (i < row.size() - 1) {
 							stb.append(el).append("-");
 						} else stb.append(el);
 					}
